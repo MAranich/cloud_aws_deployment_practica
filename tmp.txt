@@ -1,0 +1,39 @@
+
+/* 
+# Access block para el bucket privado
+resource "aws_s3_bucket_public_access_block" "private-bucket-acess-block" {
+  bucket = aws_s3_bucket.private-bucket.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+# Policy bara el bucket privado que deveria bloquear todos los accesso no autorizados. 
+resource "aws_s3_bucket_policy" "private-bucket-policy" {
+  bucket = aws_s3_bucket.private-bucket.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyAnonymousAccess"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          "${aws_s3_bucket.private-bucket.arn}",
+          "${aws_s3_bucket.private-bucket.arn}/*"
+        ]
+        Condition = {
+          Bool = {
+            "aws:PrincipalIsAWSService" = "false"
+          }
+        }
+      }
+    ]
+  })
+}
+ */
+

@@ -53,4 +53,16 @@ variable "db_password" {
   # no pwnage found in haveibeenpwned, if you were wondering. 
 }
 
+variable "bucket_postfix" {
+  description = "The string added to the end of the bucket identifier/name to aviod collisions. "
+  type        = string
+  default     = "altwwde"
+}
+
+variable "bad_bucket_name" {
+  description = "A bucket I medded up and I do NOT want terraform to touch. "
+  type        = string
+  default     = "cloud-cybersecurity-private-bucket-vbfgrt"
+}
+
 

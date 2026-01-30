@@ -255,9 +255,10 @@ resource "aws_route_table_association" "internal_b_assoc" {
 ##########     Buckets     ##########
 #####################################
 
+
 # Bucket (privado) de datos
-resource "aws_s3_bucket" "private-bucket" {
-  bucket = "cloud-cybersecurity-private-bucket-vbfgrt"
+resource "aws_s3_bucket" "private_bucket_2" {
+  bucket = "cloud-cybersecurity-private_bucket-${var.bucket_postfix}"
 
   tags = {
     proyecto = "cybersec"
@@ -268,7 +269,7 @@ resource "aws_s3_bucket" "private-bucket" {
 
 # Create public bucket (Enable static website hosting)
 resource "aws_s3_bucket" "public_bucket" {
-  bucket = "cloud-cybersecurity-public-bucket-vbfgrt"
+  bucket = "cloud-cybersecurity-public-bucket-${var.bucket_postfix}"
 
   tags = {
     proyecto = "cybersec"
@@ -280,45 +281,9 @@ resource "aws_s3_bucket" "public_bucket" {
 ### PRIVATE Bucket configurations ###
 
 
-# Access block para el bucket privado
-resource "aws_s3_bucket_public_access_block" "private-bucket-acess-block" {
-  bucket = aws_s3_bucket.private-bucket.id
-
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-# Policy bara el bucket privado que deveria bloquear todos los accesso no autorizados. 
-resource "aws_s3_bucket_policy" "private-bucket-policy" {
-  bucket = aws_s3_bucket.private-bucket.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "DenyAnonymousAccess"
-        Effect    = "Deny"
-        Principal = "*"
-        Action    = "s3:*"
-        Resource = [
-          "${aws_s3_bucket.private-bucket.arn}",
-          "${aws_s3_bucket.private-bucket.arn}/*"
-        ]
-        Condition = {
-          Bool = {
-            "aws:PrincipalIsAWSService" = "false"
-          }
-        }
-      }
-    ]
-  })
-}
-
 # Policy para el IAM para dar accesso a los usuarios adequados
-resource "aws_iam_policy" "private-bucket-access" {
-  name = "private-bucket-access"
+/* resource "aws_iam_policy" "private_bucket_2_access" {
+  name = "private_bucket_2_access"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -329,11 +294,13 @@ resource "aws_iam_policy" "private-bucket-access" {
           "s3:GetObject",
           "s3:PutObject"
         ]
-        Resource = "${aws_s3_bucket.private-bucket.arn}/*"
+        Resource = "${aws_s3_bucket.private_bucket_2.arn}/*"
       }
     ]
   })
 }
+ */
+
 
 ### PUBLIC Bucket configurations ###
 
@@ -378,14 +345,14 @@ resource "aws_s3_bucket_policy" "website" {
 # Bucket contents
 
 resource "aws_s3_object" "upload_csv" {
-  bucket = aws_s3_bucket.private-bucket.bucket
+  bucket = aws_s3_bucket.private_bucket_2.bucket
   key    = "pokemon.csv" 
   source = "pokemon.csv"  
   acl    = "private"
 }
 
 resource "aws_s3_object" "upload_html" {
-  bucket = aws_s3_bucket.private-bucket.bucket
+  bucket = aws_s3_bucket.private_bucket_2.bucket
   key    = "index.html" 
   source = "index.html"  
   acl    = "authenticated-read"
