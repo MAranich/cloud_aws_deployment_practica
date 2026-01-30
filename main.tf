@@ -1,0 +1,597 @@
+
+#####################################
+##########       VPC       ##########
+#####################################
+# (and the subnets)
+
+/* 
+module "vpc" {
+  source = "terraform-aws-modules/vpc/aws"
+
+  name = "${var.prefix}-vpc"
+  cidr = "${var.vpc_addr_prefix}.0.0/16"
+
+  
+  # tier publico (254 maquinas por red)
+  public_subnets = [
+    "${var.vpc_addr_prefix}.7.0/24", 
+    "${var.vpc_addr_prefix}.8.0/24"
+  ]
+
+  # las 2 primeras són tier interno (1024 maquinas) 
+  # y las 2 ultimas són tier privado (254 maquinas)
+  private_subnets = [
+    "${var.vpc_addr_prefix}.0.0/22", 
+    "${var.vpc_addr_prefix}.4.0/22", 
+    "${var.vpc_addr_prefix}.5.0/24", 
+    "${var.vpc_addr_prefix}.6.0/24"
+  ]
+
+
+
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+
+  enable_nat_gateway = false
+
+
+  tags = {
+    proyecto = cybersec 
+    funcion = red
+  }
+}
+ */
+
+
+resource "aws_vpc" "main" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+
+  tags = {
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+
+
+
+
+### PUBLIC SUBNET ###
+
+/*
+  # distribucion de subnets
+  # tier publico (254 maquinas por red)
+  public_subnets = [
+    "${var.vpc_addr_prefix}.10.0/24", 
+    "${var.vpc_addr_prefix}.11.0/24", 
+  ]
+
+  # las 2 primeras són tier interno (1024 maquinas) 
+  # y las 2 ultimas són tier privado (254 maquinas)
+  private_subnets = [
+    "${var.vpc_addr_prefix}.0.0/22", 
+    "${var.vpc_addr_prefix}.4.0/22", 
+    "${var.vpc_addr_prefix}.8.0/24", 
+    "${var.vpc_addr_prefix}.9.0/24", 
+  ]
+*/
+
+# Public subnetworks
+resource "aws_subnet" "public_a" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.10.0/24"
+  availability_zone       = "${var.region}a"
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name     = "public_a"
+    proyecto = "cybersec"
+    funcion  = "subnet"
+  }
+}
+
+resource "aws_subnet" "public_b" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.11.0/24"
+  availability_zone       = "${var.region}b" 
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name     = "public_b"
+    proyecto = "cybersec"
+    funcion  = "subnet"
+  }
+}
+
+
+
+# Internet gateway
+resource "aws_internet_gateway" "internet-gateway" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "main"
+  }
+}
+
+# Public Route Table
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.internet-gateway.id
+  }
+
+}
+
+resource "aws_route_table_association" "public_a_assoc" {
+  subnet_id      = aws_subnet.public_a.id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table_association" "public_b_assoc" {
+  subnet_id      = aws_subnet.public_b.id
+  route_table_id = aws_route_table.public.id
+}
+
+
+### Private subnet ###
+
+# NAT Gateway (for private subnet)
+resource "aws_eip" "nat_eip" {}
+
+
+resource "aws_nat_gateway" "nat" {
+  allocation_id = aws_eip.nat_eip.id
+  subnet_id     = aws_subnet.public_a.id
+
+  tags = {
+    Name = "nat-gateway"
+  }
+}
+
+# Private Subnet
+resource "aws_subnet" "private_a" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.8.0/24"
+  availability_zone = "${var.region}a"
+
+  tags = {
+    Name     = "private_a"
+    proyecto = "cybersec"
+    funcion  = "subnet"
+  }
+}
+
+resource "aws_subnet" "private_b" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.9.0/24"
+  availability_zone = "${var.region}b"
+
+  tags = {
+    Name     = "private_b"
+    proyecto = "cybersec"
+    funcion  = "subnet"
+  }
+}
+
+
+# Private Route Table
+resource "aws_route_table" "private" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.nat.id
+  }
+
+  tags = {
+    Name = "private-rt"
+  }
+}
+
+resource "aws_route_table_association" "private_a_assoc" {
+  subnet_id      = aws_subnet.private_a.id
+  route_table_id = aws_route_table.private.id
+}
+
+resource "aws_route_table_association" "private_b_assoc" {
+  subnet_id      = aws_subnet.private_b.id
+  route_table_id = aws_route_table.private.id
+}
+
+
+### Internal Subnet ### 
+resource "aws_subnet" "internal_a" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.0.0/22"
+  availability_zone = "${var.region}a"
+
+  tags = {
+    Name     = "internal_a"
+    proyecto = "cybersec"
+    funcion  = "subnet"
+  }
+}
+
+resource "aws_subnet" "internal_b" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.4.0/22"
+  availability_zone = "${var.region}b"
+
+  tags = {
+    Name     = "internal_b"
+    proyecto = "cybersec"
+    funcion  = "subnet"
+  }
+}
+
+
+
+# Internal Route Table
+resource "aws_route_table" "internal" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "internal-rt"
+  }
+}
+
+resource "aws_route_table_association" "internal_a_assoc" {
+  subnet_id      = aws_subnet.internal_a.id
+  route_table_id = aws_route_table.internal.id
+}
+
+resource "aws_route_table_association" "internal_b_assoc" {
+  subnet_id      = aws_subnet.internal_b.id
+  route_table_id = aws_route_table.internal.id
+}
+
+
+#####################################
+##########     Buckets     ##########
+#####################################
+
+# Bucket (privado) de datos
+resource "aws_s3_bucket" "private-bucket" {
+  bucket = "cloud-cybersecurity-private-bucket-vbfgrt"
+
+  tags = {
+    proyecto = "cybersec"
+    funcion  = "datos"
+  }
+}
+
+
+# Create public bucket (Enable static website hosting)
+resource "aws_s3_bucket" "public_bucket" {
+  bucket = "cloud-cybersecurity-public-bucket-vbfgrt"
+
+  tags = {
+    proyecto = "cybersec"
+    funcion  = "web"
+  }
+}
+
+
+### PRIVATE Bucket configurations ###
+
+
+# Access block para el bucket privado
+resource "aws_s3_bucket_public_access_block" "private-bucket-acess-block" {
+  bucket = aws_s3_bucket.private-bucket.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+# Policy bara el bucket privado que deveria bloquear todos los accesso no autorizados. 
+resource "aws_s3_bucket_policy" "private-bucket-policy" {
+  bucket = aws_s3_bucket.private-bucket.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyAnonymousAccess"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          "${aws_s3_bucket.private-bucket.arn}",
+          "${aws_s3_bucket.private-bucket.arn}/*"
+        ]
+        Condition = {
+          Bool = {
+            "aws:PrincipalIsAWSService" = "false"
+          }
+        }
+      }
+    ]
+  })
+}
+
+# Policy para el IAM para dar accesso a los usuarios adequados
+resource "aws_iam_policy" "private-bucket-access" {
+  name = "private-bucket-access"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:PutObject"
+        ]
+        Resource = "${aws_s3_bucket.private-bucket.arn}/*"
+      }
+    ]
+  })
+}
+
+### PUBLIC Bucket configurations ###
+
+# Allow public access for public bucket
+resource "aws_s3_bucket_public_access_block" "website" {
+  bucket = aws_s3_bucket.public_bucket.id
+
+  block_public_acls       = false
+  block_public_policy     = false
+  ignore_public_acls      = false
+  restrict_public_buckets = false
+}
+
+resource "aws_s3_bucket_website_configuration" "website" {
+  bucket = aws_s3_bucket.public_bucket.id
+
+  index_document {
+    suffix = "index.html"
+  }
+}
+
+
+
+# Public read policy
+resource "aws_s3_bucket_policy" "website" {
+  bucket = aws_s3_bucket.public_bucket.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "PublicReadGetObject"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "s3:GetObject"
+        Resource  = "${aws_s3_bucket.public_bucket.arn}/*"
+      }
+    ]
+  })
+}
+
+# Bucket contents
+
+resource "aws_s3_object" "upload_csv" {
+  bucket = aws_s3_bucket.private-bucket.bucket
+  key    = "pokemon.csv" 
+  source = "pokemon.csv"  
+  acl    = "private"
+}
+
+resource "aws_s3_object" "upload_html" {
+  bucket = aws_s3_bucket.private-bucket.bucket
+  key    = "index.html" 
+  source = "index.html"  
+  acl    = "authenticated-read"
+}
+
+
+
+#####################################
+########## SECURITY GROUPS ##########
+#####################################
+
+### albsg
+
+resource "aws_security_group" "albsg" {
+  name        = "albsg"
+  description = "Application Load Balancer Security Group"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name     = "albsg"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+# Allow HTTP
+resource "aws_vpc_security_group_ingress_rule" "albsg_in_rule_http" {
+  security_group_id = aws_security_group.albsg.id
+
+  cidr_ipv4   = "0.0.0.0/0"
+  ip_protocol = "tcp"
+  from_port   = 80
+  to_port     = 80
+}
+
+# Allow HTTP
+resource "aws_vpc_security_group_ingress_rule" "albsg_in_rule_https" {
+  security_group_id = aws_security_group.albsg.id
+
+  cidr_ipv4   = "0.0.0.0/0"
+  ip_protocol = "tcp"
+  from_port   = 443
+  to_port     = 443
+}
+
+# Egress: everything allowed by default
+
+### appsg
+
+resource "aws_security_group" "appsg" {
+  name        = "appsg"
+  description = "APPlication Security Group"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name     = "appsg"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+# Allow only HTTP from albsg
+resource "aws_vpc_security_group_ingress_rule" "appsg_from_albsg" {
+  security_group_id = aws_security_group.appsg.id
+
+  referenced_security_group_id = aws_security_group.albsg.id
+
+  ip_protocol = "tcp"
+  from_port   = 8080
+  to_port     = 8080
+}
+
+# Egress: everything allowed by default
+
+### dbsg
+
+resource "aws_security_group" "dbsg" {
+  name        = "dbsg"
+  description = "Data Base Security Group"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name     = "dbsg"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+# Allow only postgress requests from appsg
+resource "aws_vpc_security_group_ingress_rule" "dbsg_from_appsg" {
+  security_group_id = aws_security_group.dbsg.id
+
+  referenced_security_group_id = aws_security_group.appsg.id
+
+  ip_protocol = "tcp"
+  from_port   = 5432
+  to_port     = 5432
+}
+
+# Egress: everything allowed by default
+
+
+####################################
+############# DATABASE #############
+####################################
+
+
+resource "aws_db_subnet_group" "internal_subnet_group" {
+  name        = "db-subnet-group"
+
+  subnet_ids = [
+    aws_subnet.internal_a.id,
+    aws_subnet.internal_b.id
+  ]
+
+  tags = {
+  }
+}
+
+
+
+resource "aws_db_instance" "postgres" {
+  identifier     = "database"
+  engine         = "postgres"
+  engine_version = "15.3"
+  instance_class = "${var.rds_instance_type}"
+
+  # storage capacity in gb
+  allocated_storage     = 10
+  max_allocated_storage = 50
+
+  ## Add appropiate subnet
+  db_subnet_group_name   = aws_db_subnet_group.internal_subnet_group.name
+  vpc_security_group_ids = [aws_security_group.dbsg.id]
+
+  multi_az            = true
+  publicly_accessible = false
+
+  username = "admin"
+  password = var.db_password
+
+  skip_final_snapshot = true
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
