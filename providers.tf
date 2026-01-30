@@ -22,33 +22,5 @@ provider "aws" {
   }
 }
 
-/* 
-  # I know its a bad idea
-  access_key = "ASIA3ENGEV"
-  secret_key = "Rr7T291JYQQgygYax"
- */
-
-
-/*
-
-provider "aws" {
-  region = "${var.region}"
-
-  access_key = "[access_key]"
-  secret_key = "[secret_key]"
-
-
-  default_tags {
-    tags = {
-      Project = "Petclinic"
-      Environment : var.environment
-      Owner : var.owner
-    }
-  }
-}
-
-
-*/
-
 
 
