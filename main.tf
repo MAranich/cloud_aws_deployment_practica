@@ -139,15 +139,15 @@ resource "aws_s3_bucket_policy" "website" {
 
 resource "aws_s3_object" "upload_csv" {
   bucket = aws_s3_bucket.private_bucket_2.bucket
-  key    = "pokemon.csv" 
-  source = "pokemon.csv"  
+  key    = "pokemon.csv"
+  source = "pokemon.csv"
   acl    = "private"
 }
 
 resource "aws_s3_object" "upload_html" {
   bucket = aws_s3_bucket.private_bucket_2.bucket
-  key    = "index.html" 
-  source = "index.html"  
+  key    = "index.html"
+  source = "index.html"
   acl    = "authenticated-read"
 }
 
@@ -206,7 +206,7 @@ resource "aws_subnet" "public_a" {
 resource "aws_subnet" "public_b" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = "10.0.11.0/24"
-  availability_zone       = "${var.region}b" 
+  availability_zone       = "${var.region}b"
   map_public_ip_on_launch = true
 
   tags = {
@@ -489,7 +489,7 @@ resource "aws_vpc_security_group_ingress_rule" "dbsg_from_appsg" {
 
 
 resource "aws_db_subnet_group" "internal_subnet_group" {
-  name        = "db-subnet-group"
+  name = "db-subnet-group"
 
   subnet_ids = [
     aws_subnet.internal_a.id,
@@ -506,7 +506,7 @@ resource "aws_db_instance" "postgres" {
   identifier     = "database"
   engine         = "postgres"
   engine_version = "15.3"
-  instance_class = "${var.rds_instance_type}"
+  instance_class = var.rds_instance_type
 
   # storage capacity in gb
   allocated_storage     = 10
@@ -552,7 +552,7 @@ resource "aws_lb_target_group" "maintg" {
 
   tags = {
     proyecto = "cybersec"
-    funcion = "lb"
+    funcion  = "lb"
   }
 }
 
@@ -574,7 +574,7 @@ resource "aws_lb" "pokemonlb" {
   internal           = false
   load_balancer_type = "application"
   security_groups    = [aws_security_group.albsg.id]
-  subnets            = [aws_subnet.public_a, aws_subnet.public_b] 
+  subnets            = [aws_subnet.public_a, aws_subnet.public_b]
 
   enable_deletion_protection = true
 
@@ -591,7 +591,7 @@ resource "aws_lb" "pokemonlb" {
   # I think they are not needed, but just in case
   tags = {
     proyecto = "cybersec"
-    funcion = "lb"
+    funcion  = "lb"
   }
 }
 
@@ -600,16 +600,69 @@ resource "aws_lb" "pokemonlb" {
 ######### COMPUTATION LAYER #########
 #####################################
 
+resource "aws_iam_role" "compute-manipulator" {
+  name = "compute-manipulator"
+
+  assume_role_policy = jsonencode({
+    "Version" : "2012-10-17",
+    "Statement" : [
+      {
+        "Effect" : "Allow",
+        "Action" : [
+          "ec2:StartInstances",
+          "ec2:StopInstances",
+          "ec2:RebootInstances",
+          "ec2:DescribeInstances",
+          "ec2:TerminateInstances",
+          "ec2:RunInstances",
+          "ec2:CreateTags",
+          "ec2:Describe*",
+          "ec2:ModifyInstanceAttribute",
+        ],
+        "Resource" : "arn:aws:ec2:*"
+      }
+    ]
+  })
+
+  tags = {
+    tag-key = "tag-value"
+  }
+}
+
+
+
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"] # Canonical
+
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd/ubuntu-focal-20.04-amd64-server-*"]
+  }
+}
+
 
 resource "aws_launch_template" "launch-template" {
-  name          = "launch-template"
+  name = "launch-template"
+
+  # Immutability
+  update_default_version = true
 
   # AMI for ubuntu 24.04 LTS. 
   # Found in: https://cloud-images.ubuntu.com/locator/ec2/
-  image_id      = "ami-0b6c6ebed2801a5cb"
+  # image_id      = "ami-0b6c6ebed2801a5cb"
+  image_id      = data.aws_ami.ubuntu.id
+  
   instance_type = var.app_instance_type
 
-  block_device_mappings {
+  iam_instance_profile {
+    name = aws_iam_instance_profile.compute-manipulator.name
+  }
+
+  user_data = filebase64("${path.module}/userdata.sh")
+
+
+/*   block_device_mappings {
     device_name = "/dev/sda1"
 
     ebs {
@@ -617,7 +670,8 @@ resource "aws_launch_template" "launch-template" {
       volume_size = 10
       volume_type = "gp2"
     }
-  }
+  } */
+
 
   # Network interface configuration
   network_interfaces {
@@ -630,25 +684,25 @@ resource "aws_launch_template" "launch-template" {
 
     tags = {
       proyecto = "cybersec"
-      funcion = "computacion"
+      funcion  = "computacion"
     }
   }
 
   tags = {
     proyecto = "cybersec"
-    funcion = "computacion"
+    funcion  = "computacion"
   }
 }
 
 resource "aws_autoscaling_group" "autoscaling-group" {
-  desired_capacity   = 2
-  max_size           = 5
-  min_size           = 1
+  desired_capacity = 2
+  max_size         = 5
+  min_size         = 1
 
 
   # availability_zones = ["${var.region}a", "${var.region}b"]
   vpc_zone_identifier = [aws_subnet.private_a, aws_subnet.private_b]
-  target_group_arns = [aws_lb_target_group.maintg.arn]
+  target_group_arns   = [aws_lb_target_group.maintg.arn]
 
   launch_template {
     id      = aws_launch_template.launch-template
