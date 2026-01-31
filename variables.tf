@@ -56,7 +56,7 @@ variable "db_password" {
 variable "bucket_postfix" {
   description = "The string added to the end of the bucket identifier/name to aviod collisions. "
   type        = string
-  default     = "altwwde"
+  default     = "gnstrg"
 }
 
 variable "bad_bucket_name" {

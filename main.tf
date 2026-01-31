@@ -499,12 +499,73 @@ resource "aws_db_instance" "postgres" {
 
 
 
+#####################################
+########### LOAD BALANCER ###########
+#####################################
+
+# Create a target group
+resource "aws_lb_target_group" "maintg" {
+  name     = "maintg"
+  port     = 8080
+  protocol = "HTTP"
+  vpc_id   = aws_vpc.main.id
+
+  # Not needed because we ude default config ??
+  /* 
+  health_check {
+    path                = "/"
+    protocol            = "HTTP"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 3
+    unhealthy_threshold = 3
+  } */
 
 
+  tags = {
+    proyecto = "cybersec"
+    funcion = "lb"
+  }
+}
+
+# Create a listener that sends all trafic to the target group
+resource "aws_lb_listener" "listener" {
+  load_balancer_arn = aws_lb.pokemonlb.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.maintg.arn
+  }
+}
+
+# Create a load balancer that sends everything to the listener. 
+resource "aws_lb" "pokemonlb" {
+  name               = "pokemonlb"
+  internal           = false
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.albsg.id]
+  subnets            = [aws_subnet.public_a, aws_subnet.public_b] 
+
+  enable_deletion_protection = true
 
 
+  /* 
+  # No need (?)
+  access_logs {
+    bucket  = aws_s3_bucket.lb_logs.id
+    prefix  = "test-lb"
+    enabled = true
+  }
+ */
 
-
+  # I think they are not needed, but just in case
+  tags = {
+    proyecto = "cybersec"
+    funcion = "lb"
+  }
+}
 
 
 
