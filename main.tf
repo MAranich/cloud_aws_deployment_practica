@@ -43,213 +43,6 @@ module "vpc" {
  */
 
 
-resource "aws_vpc" "main" {
-  cidr_block           = "10.0.0.0/16"
-  enable_dns_support   = true
-  enable_dns_hostnames = true
-
-  tags = {
-    proyecto = "cybersec"
-    funcion  = "red"
-  }
-}
-
-
-
-
-
-### PUBLIC SUBNET ###
-
-/*
-  # distribucion de subnets
-  # tier publico (254 maquinas por red)
-  public_subnets = [
-    "${var.vpc_addr_prefix}.10.0/24", 
-    "${var.vpc_addr_prefix}.11.0/24", 
-  ]
-
-  # las 2 primeras són tier interno (1024 maquinas) 
-  # y las 2 ultimas són tier privado (254 maquinas)
-  private_subnets = [
-    "${var.vpc_addr_prefix}.0.0/22", 
-    "${var.vpc_addr_prefix}.4.0/22", 
-    "${var.vpc_addr_prefix}.8.0/24", 
-    "${var.vpc_addr_prefix}.9.0/24", 
-  ]
-*/
-
-# Public subnetworks
-resource "aws_subnet" "public_a" {
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = "10.0.10.0/24"
-  availability_zone       = "${var.region}a"
-  map_public_ip_on_launch = true
-
-  tags = {
-    Name     = "public_a"
-    proyecto = "cybersec"
-    funcion  = "subnet"
-  }
-}
-
-resource "aws_subnet" "public_b" {
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = "10.0.11.0/24"
-  availability_zone       = "${var.region}b" 
-  map_public_ip_on_launch = true
-
-  tags = {
-    Name     = "public_b"
-    proyecto = "cybersec"
-    funcion  = "subnet"
-  }
-}
-
-
-
-# Internet gateway
-resource "aws_internet_gateway" "internet-gateway" {
-  vpc_id = aws_vpc.main.id
-
-  tags = {
-    Name = "main"
-  }
-}
-
-# Public Route Table
-resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.main.id
-
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.internet-gateway.id
-  }
-
-}
-
-resource "aws_route_table_association" "public_a_assoc" {
-  subnet_id      = aws_subnet.public_a.id
-  route_table_id = aws_route_table.public.id
-}
-
-resource "aws_route_table_association" "public_b_assoc" {
-  subnet_id      = aws_subnet.public_b.id
-  route_table_id = aws_route_table.public.id
-}
-
-
-### Private subnet ###
-
-# NAT Gateway (for private subnet)
-resource "aws_eip" "nat_eip" {}
-
-
-resource "aws_nat_gateway" "nat" {
-  allocation_id = aws_eip.nat_eip.id
-  subnet_id     = aws_subnet.public_a.id
-
-  tags = {
-    Name = "nat-gateway"
-  }
-}
-
-# Private Subnet
-resource "aws_subnet" "private_a" {
-  vpc_id            = aws_vpc.main.id
-  cidr_block        = "10.0.8.0/24"
-  availability_zone = "${var.region}a"
-
-  tags = {
-    Name     = "private_a"
-    proyecto = "cybersec"
-    funcion  = "subnet"
-  }
-}
-
-resource "aws_subnet" "private_b" {
-  vpc_id            = aws_vpc.main.id
-  cidr_block        = "10.0.9.0/24"
-  availability_zone = "${var.region}b"
-
-  tags = {
-    Name     = "private_b"
-    proyecto = "cybersec"
-    funcion  = "subnet"
-  }
-}
-
-
-# Private Route Table
-resource "aws_route_table" "private" {
-  vpc_id = aws_vpc.main.id
-
-  route {
-    cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.nat.id
-  }
-
-  tags = {
-    Name = "private-rt"
-  }
-}
-
-resource "aws_route_table_association" "private_a_assoc" {
-  subnet_id      = aws_subnet.private_a.id
-  route_table_id = aws_route_table.private.id
-}
-
-resource "aws_route_table_association" "private_b_assoc" {
-  subnet_id      = aws_subnet.private_b.id
-  route_table_id = aws_route_table.private.id
-}
-
-
-### Internal Subnet ### 
-resource "aws_subnet" "internal_a" {
-  vpc_id            = aws_vpc.main.id
-  cidr_block        = "10.0.0.0/22"
-  availability_zone = "${var.region}a"
-
-  tags = {
-    Name     = "internal_a"
-    proyecto = "cybersec"
-    funcion  = "subnet"
-  }
-}
-
-resource "aws_subnet" "internal_b" {
-  vpc_id            = aws_vpc.main.id
-  cidr_block        = "10.0.4.0/22"
-  availability_zone = "${var.region}b"
-
-  tags = {
-    Name     = "internal_b"
-    proyecto = "cybersec"
-    funcion  = "subnet"
-  }
-}
-
-
-
-# Internal Route Table
-resource "aws_route_table" "internal" {
-  vpc_id = aws_vpc.main.id
-
-  tags = {
-    Name = "internal-rt"
-  }
-}
-
-resource "aws_route_table_association" "internal_a_assoc" {
-  subnet_id      = aws_subnet.internal_a.id
-  route_table_id = aws_route_table.internal.id
-}
-
-resource "aws_route_table_association" "internal_b_assoc" {
-  subnet_id      = aws_subnet.internal_b.id
-  route_table_id = aws_route_table.internal.id
-}
-
 
 #####################################
 ##########     Buckets     ##########
@@ -357,6 +150,241 @@ resource "aws_s3_object" "upload_html" {
   source = "index.html"  
   acl    = "authenticated-read"
 }
+
+
+#####################################
+##########   SUBNETWORKS   ##########
+#####################################
+# + VPC
+
+resource "aws_vpc" "main" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+
+  tags = {
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+
+### PUBLIC SUBNET ###
+
+/*
+  # distribucion de subnets
+  # tier publico (254 maquinas por red)
+  public_subnets = [
+    "${var.vpc_addr_prefix}.10.0/24", 
+    "${var.vpc_addr_prefix}.11.0/24", 
+  ]
+
+  # las 2 primeras són tier interno (1024 maquinas) 
+  # y las 2 ultimas són tier privado (254 maquinas)
+  private_subnets = [
+    "${var.vpc_addr_prefix}.0.0/22", 
+    "${var.vpc_addr_prefix}.4.0/22", 
+    "${var.vpc_addr_prefix}.8.0/24", 
+    "${var.vpc_addr_prefix}.9.0/24", 
+  ]
+*/
+
+# Public subnetworks
+resource "aws_subnet" "public_a" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.10.0/24"
+  availability_zone       = "${var.region}a"
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name     = "public_a"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+resource "aws_subnet" "public_b" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.11.0/24"
+  availability_zone       = "${var.region}b" 
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name     = "public_b"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+
+
+# Internet gateway
+resource "aws_internet_gateway" "internet-gateway" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "main"
+  }
+}
+
+# Public Route Table
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.internet-gateway.id
+  }
+
+}
+
+resource "aws_route_table_association" "public_a_assoc" {
+  subnet_id      = aws_subnet.public_a.id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table_association" "public_b_assoc" {
+  subnet_id      = aws_subnet.public_b.id
+  route_table_id = aws_route_table.public.id
+}
+
+
+### Private subnet ###
+
+# NAT Gateway (for private subnet)
+resource "aws_eip" "nat_eip" {}
+
+
+resource "aws_nat_gateway" "nat_a" {
+  allocation_id = aws_eip.nat_eip.id
+  subnet_id     = aws_subnet.public_a.id
+
+  tags = {
+    Name = "nat-gateway-a"
+  }
+}
+
+resource "aws_nat_gateway" "nat_b" {
+  allocation_id = aws_eip.nat_eip.id
+  subnet_id     = aws_subnet.public_b.id
+
+  tags = {
+    Name = "nat-gateway-b"
+  }
+}
+
+
+# Private Subnet
+resource "aws_subnet" "private_a" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.8.0/24"
+  availability_zone = "${var.region}a"
+
+  tags = {
+    Name     = "private_a"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+resource "aws_subnet" "private_b" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.9.0/24"
+  availability_zone = "${var.region}b"
+
+  tags = {
+    Name     = "private_b"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+
+# Private Route Table
+resource "aws_route_table" "private-a" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.nat_a.id
+  }
+
+  tags = {
+    Name = "private-rt-a"
+  }
+}
+
+# Private Route Table
+resource "aws_route_table" "private-b" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.nat_b.id
+  }
+
+  tags = {
+    Name = "private-rt-b"
+  }
+}
+
+resource "aws_route_table_association" "private_a_assoc" {
+  subnet_id      = aws_subnet.private_a.id
+  route_table_id = aws_route_table.private-a.id
+}
+
+resource "aws_route_table_association" "private_b_assoc" {
+  subnet_id      = aws_subnet.private_b.id
+  route_table_id = aws_route_table.private-b.id
+}
+
+
+### Internal Subnet ### 
+resource "aws_subnet" "internal_a" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.0.0/22"
+  availability_zone = "${var.region}a"
+
+  tags = {
+    Name     = "internal_a"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+resource "aws_subnet" "internal_b" {
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = "10.0.4.0/22"
+  availability_zone = "${var.region}b"
+
+  tags = {
+    Name     = "internal_b"
+    proyecto = "cybersec"
+    funcion  = "red"
+  }
+}
+
+
+
+# Internal Route Table
+resource "aws_route_table" "internal" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "internal-rt"
+  }
+}
+
+resource "aws_route_table_association" "internal_a_assoc" {
+  subnet_id      = aws_subnet.internal_a.id
+  route_table_id = aws_route_table.internal.id
+}
+
+resource "aws_route_table_association" "internal_b_assoc" {
+  subnet_id      = aws_subnet.internal_b.id
+  route_table_id = aws_route_table.internal.id
+}
+
 
 
 
@@ -568,8 +596,65 @@ resource "aws_lb" "pokemonlb" {
 }
 
 
+#####################################
+######### COMPUTATION LAYER #########
+#####################################
 
 
+resource "aws_launch_template" "launch-template" {
+  name          = "launch-template"
+
+  # AMI for ubuntu 24.04 LTS. 
+  # Found in: https://cloud-images.ubuntu.com/locator/ec2/
+  image_id      = "ami-0b6c6ebed2801a5cb"
+  instance_type = var.app_instance_type
+
+  block_device_mappings {
+    device_name = "/dev/sda1"
+
+    ebs {
+      # Size in GB
+      volume_size = 10
+      volume_type = "gp2"
+    }
+  }
+
+  # Network interface configuration
+  network_interfaces {
+    security_groups = [aws_security_group.appsg]
+    # subnet_ids = [aws_subnet.private_a, aws_subnet.private_b]
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+
+    tags = {
+      proyecto = "cybersec"
+      funcion = "computacion"
+    }
+  }
+
+  tags = {
+    proyecto = "cybersec"
+    funcion = "computacion"
+  }
+}
+
+resource "aws_autoscaling_group" "autoscaling-group" {
+  desired_capacity   = 2
+  max_size           = 5
+  min_size           = 1
+
+
+  # availability_zones = ["${var.region}a", "${var.region}b"]
+  vpc_zone_identifier = [aws_subnet.private_a, aws_subnet.private_b]
+  target_group_arns = [aws_lb_target_group.maintg.arn]
+
+  launch_template {
+    id      = aws_launch_template.launch-template
+    version = "$Latest"
+  }
+}
 
 
 
