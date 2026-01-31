@@ -51,7 +51,7 @@ module "vpc" {
 
 # Bucket (privado) de datos
 resource "aws_s3_bucket" "private_bucket_2" {
-  bucket = "cloud-cybersecurity-private_bucket-${var.bucket_postfix}"
+  bucket = "cloud-cybersecurity-private-bucket-${var.bucket_postfix}"
 
   tags = {
     proyecto = "cybersec"
@@ -144,9 +144,9 @@ resource "aws_s3_object" "upload_csv" {
 }
 
 resource "aws_s3_object" "upload_html" {
-  bucket = aws_s3_bucket.public_bucket.id
-  key    = "index.html"
-  source = "index.html"
+  bucket       = aws_s3_bucket.public_bucket.id
+  key          = "index.html"
+  source       = "index.html"
   content_type = "text/html"
 }
 
@@ -456,23 +456,23 @@ resource "aws_vpc_security_group_ingress_rule" "appsg_from_albsg" {
 
 # Egress: everything allowed by default
 
-### dbsg
+### bdsg
 
-resource "aws_security_group" "dbsg" {
-  name        = "dbsg"
+resource "aws_security_group" "bdsg" {
+  name        = "bdsg"
   description = "Data Base Security Group"
   vpc_id      = aws_vpc.main.id
 
   tags = {
-    Name     = "dbsg"
+    Name     = "bdsg"
     proyecto = "cybersec"
     funcion  = "red"
   }
 }
 
 # Allow only postgress requests from appsg
-resource "aws_vpc_security_group_ingress_rule" "dbsg_from_appsg" {
-  security_group_id = aws_security_group.dbsg.id
+resource "aws_vpc_security_group_ingress_rule" "bdsg_from_appsg" {
+  security_group_id = aws_security_group.bdsg.id
 
   referenced_security_group_id = aws_security_group.appsg.id
 
@@ -508,7 +508,7 @@ resource "aws_db_subnet_group" "internal_subnet_group" {
 resource "aws_db_instance" "postgres" {
   identifier     = "database"
   engine         = "postgres"
-  engine_version = "15.3"
+  engine_version = "18"
   instance_class = var.rds_instance_type
 
   # storage capacity in gb
@@ -517,12 +517,12 @@ resource "aws_db_instance" "postgres" {
 
   ## Add appropiate subnet
   db_subnet_group_name   = aws_db_subnet_group.internal_subnet_group.name
-  vpc_security_group_ids = [aws_security_group.dbsg.id]
+  vpc_security_group_ids = [aws_security_group.bdsg.id]
 
   multi_az            = true
   publicly_accessible = false
 
-  username = "admin"
+  username = "DatabaseUser"
   password = var.db_password
 
   skip_final_snapshot = true
@@ -641,6 +641,8 @@ resource "aws_lb" "pokemonlb" {
   }
 } */
 
+# No puedo crear roles. 
+/* 
 resource "aws_iam_role" "compute-role" {
   name = "cybersec-compute-role"
 
@@ -675,14 +677,12 @@ resource "aws_iam_role_policy" "s3_reader" {
   })
 }
 
-
-
 resource "aws_iam_instance_profile" "compute-profile" {
   name = "cybersec-ec2-profile"
   role = aws_iam_role.compute-role.name
 }
 
-
+ */
 
 data "aws_ami" "ubuntu" {
   most_recent = true
@@ -700,13 +700,12 @@ resource "aws_launch_template" "launch-template" {
   image_id      = data.aws_ami.ubuntu.id
   instance_type = var.app_instance_type
 
-  iam_instance_profile {
+  /*   iam_instance_profile {
     name = aws_iam_instance_profile.compute-profile.name
-  }
+  } */
 
   user_data = filebase64("${path.module}/userdata.sh")
 
-  # CORRECCIÓN: Referencia de Security Group por ID
   network_interfaces {
     associate_public_ip_address = false
     security_groups             = [aws_security_group.appsg.id]
@@ -734,13 +733,12 @@ resource "aws_autoscaling_group" "autoscaling-group" {
   max_size         = 2
   min_size         = 2
 
-
   # availability_zones = ["${var.region}a", "${var.region}b"]
   vpc_zone_identifier = [aws_subnet.private_a.id, aws_subnet.private_b.id]
   target_group_arns   = [aws_lb_target_group.maintg.arn]
 
   launch_template {
-    id      = aws_launch_template.launch-template
+    id      = aws_launch_template.launch-template.id
     version = "$Latest"
   }
 }
