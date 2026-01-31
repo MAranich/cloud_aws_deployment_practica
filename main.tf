@@ -741,6 +741,12 @@ resource "aws_autoscaling_group" "autoscaling-group" {
     id      = aws_launch_template.launch-template.id
     version = "$Latest"
   }
+
+  tag {
+    key = "funcion"
+    value = "computacion"
+    propagate_at_launch = true
+  }
 }
 
 
