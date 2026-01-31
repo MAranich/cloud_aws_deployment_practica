@@ -747,6 +747,12 @@ resource "aws_autoscaling_group" "autoscaling-group" {
     value = "computacion"
     propagate_at_launch = true
   }
+
+  tag {
+    key = "proyecto"
+    value = "cybersec"
+    propagate_at_launch = true
+  }
 }
 
 
