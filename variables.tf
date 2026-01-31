@@ -60,7 +60,7 @@ variable "bucket_postfix" {
 }
 
 variable "bad_bucket_name" {
-  description = "A bucket I medded up and I do NOT want terraform to touch. "
+  description = "A bucket I messed up and I do NOT want terraform to touch. "
   type        = string
   default     = "cloud-cybersecurity-private-bucket-vbfgrt"
 }

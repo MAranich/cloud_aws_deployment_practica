@@ -138,18 +138,18 @@ resource "aws_s3_bucket_policy" "website" {
 # Bucket contents
 
 resource "aws_s3_object" "upload_csv" {
-  bucket = aws_s3_bucket.private_bucket_2.bucket
+  bucket = aws_s3_bucket.private_bucket_2.id
   key    = "pokemon.csv"
   source = "pokemon.csv"
-  acl    = "private"
 }
 
 resource "aws_s3_object" "upload_html" {
-  bucket = aws_s3_bucket.private_bucket_2.bucket
+  bucket = aws_s3_bucket.public_bucket.id
   key    = "index.html"
   source = "index.html"
-  acl    = "authenticated-read"
+  content_type = "text/html"
 }
+
 
 
 #####################################
@@ -252,11 +252,12 @@ resource "aws_route_table_association" "public_b_assoc" {
 ### Private subnet ###
 
 # NAT Gateway (for private subnet)
-resource "aws_eip" "nat_eip" {}
+resource "aws_eip" "nat_eip_a" { domain = "vpc" }
+resource "aws_eip" "nat_eip_b" { domain = "vpc" }
 
 
 resource "aws_nat_gateway" "nat_a" {
-  allocation_id = aws_eip.nat_eip.id
+  allocation_id = aws_eip.nat_eip_a.id
   subnet_id     = aws_subnet.public_a.id
 
   tags = {
@@ -265,7 +266,7 @@ resource "aws_nat_gateway" "nat_a" {
 }
 
 resource "aws_nat_gateway" "nat_b" {
-  allocation_id = aws_eip.nat_eip.id
+  allocation_id = aws_eip.nat_eip_b.id
   subnet_id     = aws_subnet.public_b.id
 
   tags = {
@@ -497,6 +498,8 @@ resource "aws_db_subnet_group" "internal_subnet_group" {
   ]
 
   tags = {
+    proyecto = "cybersec"
+    funcion  = "datos"
   }
 }
 
@@ -523,6 +526,11 @@ resource "aws_db_instance" "postgres" {
   password = var.db_password
 
   skip_final_snapshot = true
+
+  tags = {
+    proyecto = "cybersec"
+    funcion  = "datos"
+  }
 }
 
 
@@ -541,13 +549,17 @@ resource "aws_lb_target_group" "maintg" {
   # Not needed because we ude default config ??
   /* 
   health_check {
+    enabled             = true
     path                = "/"
+    port                = "traffic-port"
     protocol            = "HTTP"
-    interval            = 30
-    timeout             = 5
     healthy_threshold   = 3
     unhealthy_threshold = 3
-  } */
+    timeout             = 5
+    interval            = 30
+    matcher             = "200"
+  }
+  */
 
 
   tags = {
@@ -574,7 +586,7 @@ resource "aws_lb" "pokemonlb" {
   internal           = false
   load_balancer_type = "application"
   security_groups    = [aws_security_group.albsg.id]
-  subnets            = [aws_subnet.public_a, aws_subnet.public_b]
+  subnets            = [aws_subnet.public_a.id, aws_subnet.public_b.id]
 
   enable_deletion_protection = true
 
@@ -600,7 +612,7 @@ resource "aws_lb" "pokemonlb" {
 ######### COMPUTATION LAYER #########
 #####################################
 
-resource "aws_iam_role" "compute-manipulator" {
+/* resource "aws_iam_role" "compute-role" {
   name = "compute-manipulator"
 
   assume_role_policy = jsonencode({
@@ -627,6 +639,47 @@ resource "aws_iam_role" "compute-manipulator" {
   tags = {
     tag-key = "tag-value"
   }
+} */
+
+resource "aws_iam_role" "compute-role" {
+  name = "cybersec-compute-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = { Service = "ec2.amazonaws.com" }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "s3_reader" {
+  name = "s3-data-reader"
+  role = aws_iam_role.compute-role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:ListBucket"]
+        Resource = [
+          aws_s3_bucket.private_bucket_2.arn,
+          "${aws_s3_bucket.private_bucket_2.arn}/*"
+        ]
+      }
+    ]
+  })
+}
+
+
+
+resource "aws_iam_instance_profile" "compute-profile" {
+  name = "cybersec-ec2-profile"
+  role = aws_iam_role.compute-role.name
 }
 
 
@@ -643,45 +696,24 @@ data "aws_ami" "ubuntu" {
 
 
 resource "aws_launch_template" "launch-template" {
-  name = "launch-template"
-
-  # Immutability
-  update_default_version = true
-
-  # AMI for ubuntu 24.04 LTS. 
-  # Found in: https://cloud-images.ubuntu.com/locator/ec2/
-  # image_id      = "ami-0b6c6ebed2801a5cb"
+  name_prefix   = "cybersec-template-"
   image_id      = data.aws_ami.ubuntu.id
-  
   instance_type = var.app_instance_type
 
   iam_instance_profile {
-    name = aws_iam_instance_profile.compute-manipulator.name
+    name = aws_iam_instance_profile.compute-profile.name
   }
 
   user_data = filebase64("${path.module}/userdata.sh")
 
-
-/*   block_device_mappings {
-    device_name = "/dev/sda1"
-
-    ebs {
-      # Size in GB
-      volume_size = 10
-      volume_type = "gp2"
-    }
-  } */
-
-
-  # Network interface configuration
+  # CORRECCIÓN: Referencia de Security Group por ID
   network_interfaces {
-    security_groups = [aws_security_group.appsg]
-    # subnet_ids = [aws_subnet.private_a, aws_subnet.private_b]
+    associate_public_ip_address = false
+    security_groups             = [aws_security_group.appsg.id]
   }
 
   tag_specifications {
     resource_type = "instance"
-
     tags = {
       proyecto = "cybersec"
       funcion  = "computacion"
@@ -694,14 +726,17 @@ resource "aws_launch_template" "launch-template" {
   }
 }
 
+
+
+
 resource "aws_autoscaling_group" "autoscaling-group" {
   desired_capacity = 2
-  max_size         = 5
-  min_size         = 1
+  max_size         = 2
+  min_size         = 2
 
 
   # availability_zones = ["${var.region}a", "${var.region}b"]
-  vpc_zone_identifier = [aws_subnet.private_a, aws_subnet.private_b]
+  vpc_zone_identifier = [aws_subnet.private_a.id, aws_subnet.private_b.id]
   target_group_arns   = [aws_lb_target_group.maintg.arn]
 
   launch_template {
@@ -709,7 +744,6 @@ resource "aws_autoscaling_group" "autoscaling-group" {
     version = "$Latest"
   }
 }
-
 
 
 
