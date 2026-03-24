@@ -51,6 +51,7 @@ variable "db_password" {
   type    = string
   default = "an_extremely_and_totally_secure_password_that_will_not_be_pwned_ever"
   # no pwnage found in haveibeenpwned, if you were wondering. 
+  # Also, I know this is not the cottect way to handle passwords
 }
 
 variable "bucket_postfix" {
